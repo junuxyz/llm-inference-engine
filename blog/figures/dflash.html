@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DFlash Forward Pass</title>
+<style>
+html, body { margin:0; height:100%; background:#fff; color:#1d2129;
+  font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+svg { display:block; width:100%; height:100%; }
+svg text { font-family:inherit; }
+.mono { font-family:SFMono-Regular, Menlo, Consolas, monospace; }
+[data-k] { transition:opacity .45s ease; }
+.focus [data-k]:not(.on) { opacity:.16; }
+[data-k].off, .focus [data-k].off { opacity:0; }
+</style>
+</head>
+<body>
+<svg id="fig" viewBox="0 0 1400 760" preserveAspectRatio="xMidYMid meet" role="img" aria-label="One DFlash draft forward pass"></svg>
+<script>
+const C = { ink:"#1d2129", muted:"#6a7180", faint:"#9aa1ad", line:"#d9dce3",
+  ctx:"#3a6db0", ctxL:"#e4edf8", anc:"#b8750f", ancL:"#fbeed6", drf:"#d65d31", drfL:"#fce6dc",
+  prp:"#7350c4", prpL:"#efe8fa", ok:"#22845a", bad:"#c63a47" };
+const NS = "http://www.w3.org/2000/svg", svg = document.getElementById("fig");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+let cur = svg;                                    // drawing goes into the current region group
+const layer = E("g", {}, svg);
+function E(t, a = {}, p = cur) { const n = document.createElementNS(NS, t); for (const k in a) if (a[k] != null) n.setAttribute(k, a[k]); p.appendChild(n); return n; }
+function K(k) { cur = E("g", { "data-k": k }, layer); return cur; }   // start a region
+function T(x, y, s, o = {}) { const t = E("text", { x, y, "font-size": o.size || 12, "text-anchor": o.anchor || "start", "dominant-baseline": "central", fill: o.fill || C.ink, "font-weight": o.weight, class: o.mono ? "mono" : null }); t.textContent = s; return t; }
+function R(x, y, w, h, o = {}) { return E("rect", { x, y, width: w, height: h, rx: o.r ?? 6, fill: o.fill || "#fff", stroke: o.stroke || "none", "stroke-width": o.sw ?? 1.2, "stroke-dasharray": o.dash, filter: o.sh ? "url(#sh)" : null }); }
+function P(d, o = {}) { return E("path", { d, fill: "none", stroke: o.stroke || "#aeb4bf", "stroke-width": o.sw ?? 1.4, "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-dasharray": o.dash, "marker-end": o.arrow === false ? null : `url(#ah-${o.arrow || "g"})` }); }
+function hex(c) { return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); }
+function mix(a, b, k) { const A = hex(a), B = hex(b); return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, "0")).join(""); }
+function box(x, y, w, h, title, sub) { R(x, y, w, h, { stroke: "#cfd4dc", r: 8, sh: true }); T(x + w / 2, sub ? y + h / 2 - 7 : y + h / 2, title, { size: 11.5, anchor: "middle", weight: 600 }); if (sub) T(x + w / 2, y + h / 2 + 9, sub, { size: 9.5, anchor: "middle", fill: C.muted }); }
+function tag(x, y, s, color) { const w = s.length * 6.2 + 14; R(x, y - 9, w, 18, { r: 9, fill: "#fff", stroke: color, sw: 1 }); T(x + w / 2, y + .5, s, { size: 10, anchor: "middle", fill: color, weight: 600 }); }
+function step(x, y, n) { E("circle", { cx: x, cy: y, r: 10, fill: C.ink }); T(x, y + .5, String(n), { size: 11, anchor: "middle", fill: "#fff", weight: 600 }); }
+
+const defs = E("defs", {}, svg);
+for (const [n, c] of Object.entries({ g: "#aeb4bf", ctx: C.ctx, drf: C.drf, prp: C.prp, k: C.ink, ok: C.ok })) {
+  const m = E("marker", { id: "ah-" + n, viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+  E("path", { d: "M0 0.8 L9 5 L0 9.2 Z", fill: c }, m);
+}
+const hatch = E("pattern", { id: "hatch", width: 5, height: 5, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
+E("rect", { width: 5, height: 5, fill: "#f1f2f5" }, hatch); E("line", { x1: 0, y1: 0, x2: 0, y2: 5, stroke: "#c9ced7", "stroke-width": 2 }, hatch);
+const sh = E("filter", { id: "sh", x: "-10%", y: "-10%", width: "120%", height: "140%" }, defs);
+E("feDropShadow", { dx: 0, dy: 1, stdDeviation: 1.6, "flood-color": "#1d2129", "flood-opacity": .08 }, sh);
+
+// ---------- the drafter frame, with the 4 other layers stacked behind it ----------
+K("stack");
+for (let k = 4; k >= 1; k--) R(430 - k * 5, 48 - k * 5, 770, 690, { fill: "#fdfdfe", stroke: "#e6e8ec", r: 18 });
+T(400, 24, "5 layers", { size: 10.5, fill: C.muted, anchor: "end" });
+K("frame");
+R(430, 48, 770, 690, { fill: "#fafbfc", stroke: "#dfe2e8", r: 18 });
+T(452, 72, "DFlash draft layer", { size: 15, weight: 600 });
+T(452, 92, "repeated × 5 · every layer re-reads the same target_hidden", { size: 11, fill: C.muted });
+
+// ---------- 1. target: context features ----------
+K("target");
+T(40, 72, "Target model", { size: 15, weight: 600 });
+T(40, 92, "frozen · 36 layers", { size: 11, fill: C.muted });
+const taps = [1, 9, 17, 25, 33], slabY = (i) => 452 - i * 9.2;
+for (let i = 0; i < 36; i++) R(50, slabY(i), 120, 6.5, { r: 1.5, fill: taps.includes(i) ? C.ctx : "#d6dbe3" });
+R(50, 476, 120, 14, { fill: "url(#hatch)", stroke: "#c9ced7", r: 3 });
+T(110, 506, "context tokens 0 … 99", { size: 10.5, anchor: "middle", fill: C.muted });
+taps.forEach((li) => { const y = slabY(li) + 3; P(`M172 ${y} C 192 ${y}, 188 300, 206 300`, { stroke: C.ctx, sw: 1.2, arrow: false }); });
+box(206, 278, 104, 44, "concat · fc · norm", "5 layers → width H");
+K("ribbon");
+for (let c = 0; c < 100; c++) R(312 + c * 1.6, 294, 1.2, 12, { r: 0, fill: C.ctx });
+T(312, 278, "target_hidden · [100, H]", { size: 11, fill: C.ctx, weight: 600 });
+
+// ---------- 2. the block ----------
+K("block");
+T(60, 640, "block · anchor + 7 masks · positions 100 … 107", { size: 11, fill: C.drf, weight: 600 });
+["fox", "", "", "", "", "", "", ""].forEach((s, i) => {
+  const x = 60 + i * 44;
+  R(x, 660, 40, 30, { fill: i ? "url(#hatch)" : C.ancL, stroke: i ? "#b9bfc9" : C.anc, r: 5 });
+  if (s) T(x + 20, 675.5, s, { size: 11, anchor: "middle", fill: C.anc, weight: 600 });
+  T(x + 20, 702, String(100 + i), { size: 9, anchor: "middle", fill: C.faint, mono: true });
+});
+P("M412 675 L458 675");
+K("emb");
+box(460, 655, 108, 40, "embedding", "target · frozen");
+P("M570 675 L616 675", { stroke: C.drf, arrow: "drf" });
+K("bvec");
+for (let i = 0; i < 8; i++) R(620 + i * 13, 664, 11, 22, { r: 2, fill: i ? "#c9ced7" : "#e2b25e", stroke: i ? "#aab1bc" : C.anc, sw: .8 });
+T(672, 704, "[8, H] · masks identical", { size: 10, anchor: "middle", fill: C.drf });
+K("norm1");
+P("M672 662 L672 624", { stroke: C.drf, arrow: "drf" });
+box(624, 598, 96, 26, "RMSNorm");
+
+// ---------- 3. attention: Q from the block, K/V from context + block ----------
+const MX = 560, MY = 330, RH = 13, colX = (c) => c < 100 ? MX + c * 4 : MX + 404 + (c - 100) * 12, colW = (c) => c < 100 ? 3.4 : 10.5;
+K("kvp");
+box(478, 286, 66, 28, "K/V proj");
+P("M544 300 L556 300", { stroke: C.ctx, arrow: "ctx" });
+P("M511 314 L511 455 Q511 463 519 463 L556 463", { stroke: C.ctx, arrow: "ctx" });
+K("K");
+for (let c = 0; c < 100; c++) R(colX(c), 300, colW(c), 14, { r: 0, fill: C.ctx });
+T(560, 284, "K · 100 context keys", { size: 11, fill: C.ctx, weight: 600 });
+K("Kb");
+for (let c = 100; c < 108; c++) R(colX(c), 300, colW(c), 14, { r: 2, fill: C.drf });
+T(1012, 284, "+ 8 block keys", { size: 11, fill: C.drf, weight: 600, anchor: "middle" });
+K("V");
+for (let c = 0; c < 100; c++) R(colX(c), 456, colW(c), 14, { r: 0, fill: mix(C.ctx, "#ffffff", .35) });
+T(560, 484, "V · the same 108 positions", { size: 11, fill: C.muted });
+K("Vb");
+for (let c = 100; c < 108; c++) R(colX(c), 456, colW(c), 14, { r: 2, fill: mix(C.drf, "#ffffff", .35) });
+K("Q");
+for (let i = 0; i < 8; i++) R(528, MY + i * RH + 1, 24, RH - 2, { r: 2, fill: i ? C.drfL : C.ancL, stroke: i ? C.drf : C.anc, sw: .8 });
+T(520, MY + 46, "Q", { size: 13, anchor: "end", weight: 600, fill: C.drf });
+T(520, MY + 63, "8 rows", { size: 10, anchor: "end", fill: C.muted });
+K("qpath");
+P("M624 611 L548 611 Q540 611 540 603 L540 442", { stroke: C.drf, arrow: "drf" });
+T(548, 580, "q_proj", { size: 10.5, fill: C.drf, mono: true });
+K("kvpath");
+P("M720 611 L1008 611 Q1016 611 1016 603 L1016 474", { stroke: C.drf, arrow: "drf" });
+T(1024, 560, "k_proj · v_proj", { size: 10.5, fill: C.drf, mono: true });
+T(1024, 575, "same weights as the context", { size: 9.5, fill: C.muted });
+K("rope");
+tag(546, 524, "RoPE", C.ink);
+tag(706, 284, "RoPE", C.ink);
+K("mx");
+for (let i = 0; i < 8; i++) for (let c = 0; c < 108; c++) {
+  const v = c < 100 ? .08 + .22 * rnd() + (c > 88 ? (c - 88) * .03 : 0) + ([12, 57].includes(c) ? .45 : 0) : .25 + .35 * rnd() + (c === 100 ? .25 : 0);
+  R(colX(c), MY + i * RH, colW(c), RH - 1.5, { r: c < 100 ? 0 : 2, fill: mix(c < 100 ? "#eef3fa" : "#fbefe9", c < 100 ? "#1f4a85" : "#a3401a", Math.min(1, v)) });
+}
+K("mxlabel");
+T(MX, 506, "scores · 8 queries × 108 keys · softmax, then a weighted sum of V", { size: 11.5, weight: 600 });
+K("nomask");
+R(colX(100) - 3, MY - 3, 8 * 12 + 4, 8 * RH + 4, { fill: "none", stroke: C.ink, sw: 1.3, r: 4, dash: "4 3" });
+T(colX(104), MY + 8 * RH + 14, "no causal mask", { size: 10, anchor: "middle", fill: C.ink, weight: 600 });
+K("croplabel");
+T(1012, 494, "temporary · removed after drafting", { size: 10.5, anchor: "middle", fill: C.bad, weight: 600 });
+
+// ---------- 4. finish the layer ----------
+K("oproj");
+for (let i = 0; i < 8; i++) R(1092, MY + i * RH + 1, 24, RH - 2, { r: 2, fill: C.drfL, stroke: C.drf, sw: .8 });
+P(`M1060 ${MY + 52} L1088 ${MY + 52}`, { stroke: C.drf, arrow: "drf" });
+T(1104, MY + 8 * RH + 14, "o_proj", { size: 10, anchor: "middle", fill: C.drf, mono: true });
+K("post");
+P(`M1104 ${MY - 2} L1104 262`, { stroke: C.drf, arrow: "drf" });
+const add = (y) => { E("circle", { cx: 1104, cy: y, r: 11, fill: "#fff", stroke: C.ink, "stroke-width": 1.3 }); T(1104, y + .5, "+", { size: 14, anchor: "middle", weight: 600 }); };
+add(250);
+P("M1104 238 L1104 222", { stroke: C.drf, arrow: "drf" });
+box(1054, 196, 100, 26, "RMSNorm");
+P("M1104 196 L1104 180", { stroke: C.drf, arrow: "drf" });
+box(1044, 146, 120, 34, "MLP", "per position");
+P("M1104 146 L1104 132", { stroke: C.drf, arrow: "drf" });
+add(120);
+P("M1104 108 L1104 92", { stroke: C.drf, arrow: "drf" });
+K("res");
+P("M724 675 L1176 675 Q1186 675 1186 665 L1186 260 Q1186 250 1176 250 L1117 250", { dash: "5 5" });
+P("M1104 240 L1176 240 Q1186 240 1186 230 L1186 130 Q1186 120 1176 120 L1117 120", { dash: "5 5", arrow: false });
+T(1176, 690, "residual", { size: 10, anchor: "end", fill: C.muted });
+K("lout");
+for (let i = 0; i < 8; i++) R(1052 + i * 13, 70, 11, 20, { r: 2, fill: C.drfL, stroke: C.drf, sw: .8 });
+T(1040, 80, "layer out [8, H]", { size: 10.5, anchor: "end", fill: C.drf, weight: 600 });
+K("loopnote");
+T(830, 80, "↺ × 5: this becomes the next layer's block input", { size: 10.5, anchor: "middle", fill: C.muted });
+
+// ---------- 5. head and verification ----------
+K("head");
+P("M1158 80 L1214 80", { stroke: C.drf, arrow: "drf" });
+box(1216, 60, 164, 40, "norm · drop the anchor", "[7, H]");
+P("M1298 100 L1298 122");
+box(1216, 124, 164, 40, "LM head", "target · frozen");
+P("M1298 164 L1298 184");
+T(1298, 196, "7 distributions from one pass", { size: 10.5, anchor: "middle", fill: C.muted });
+K("dists");
+const props = ["jumps", "over", "a", "lazy", "dog", ".", "It"];
+props.forEach((s, k) => {
+  const y = 212 + k * 34, win = (k * 3 + 2) % 9;
+  for (let b = 0; b < 9; b++) { const h = b === win ? 22 : 3 + rnd() * 9; R(1216 + b * 8, y + 24 - h, 6, h, { r: 1, fill: b === win ? C.prp : "#cdd2db" }); }
+});
+K("props");
+props.forEach((s, k) => {
+  const y = 212 + k * 34;
+  R(1300, y, 80, 26, { fill: C.prpL, stroke: C.prp, r: 5 });
+  T(1340, y + 13.5, s, { size: 11, anchor: "middle", fill: C.prp, weight: 600 });
+});
+K("verify");
+P("M1298 452 L1298 480", { stroke: C.prp, arrow: "prp" });
+box(1216, 482, 164, 40, "target verifies", "one causal pass");
+[["jumps", "✓", C.ok], ["over", "✓", C.ok], ["a", "✗", C.bad]].forEach(([s, m, c], i) => {
+  const x = 1222 + i * 54;
+  T(x + 22, 544, s, { size: 11, anchor: "middle" });
+  T(x + 22, 562, m, { size: 15, anchor: "middle", fill: c, weight: 600 });
+});
+T(1298, 592, "keep 2, add the target's “the”", { size: 11, anchor: "middle", weight: 600 });
+T(1298, 610, "next round's anchor at 103", { size: 10.5, anchor: "middle", fill: C.muted });
+K("ret");
+P("M1298 624 L1298 740 Q1298 748 1290 748 L118 748 Q110 748 110 740 L110 512", { stroke: C.ok, dash: "5 5", arrow: "ok" });
+T(700, 740, "accepted tokens join the context: their target features feed the next round", { size: 10.5, anchor: "middle", fill: C.ok });
+
+K("badges");
+step(40, 300, 1); step(40, 675, 2); step(452, 376, 3); step(1076, 250, 4); step(1236, 30, 5);
+T(1252, 30, "propose and verify", { size: 11.5, weight: 600 });
+
+// ---------- flows: dots that travel the path a paragraph describes ----------
+const dotLayer = E("g", {}, svg);
+const FLOWS = {};
+function flow(name, d, color, o = {}) {
+  const p = E("path", { d, fill: "none", stroke: "none" }, dotLayer), L = p.getTotalLength(), n = o.n ?? 3;
+  FLOWS[name] = { p, L, n, dur: o.dur ?? Math.max(1600, L * 4.2), delay: o.delay || 0,
+    dots: Array.from({ length: n }, () => E("circle", { r: o.r ?? 4.6, fill: color, stroke: "#fff", "stroke-width": 1.6, opacity: 0 }, dotLayer)) };
+}
+flow("taps", "M120 300 L476 300", C.ctx);
+flow("ctxK", "M478 300 L958 300", C.ctx);
+flow("ctxV", "M511 314 L511 455 Q511 463 519 463 L958 463", C.ctx);
+flow("block", "M70 675 L724 675", C.drf);
+flow("q", "M672 662 L672 611 L548 611 Q540 611 540 603 L540 444", C.drf, { n: 2 });
+flow("kvb", "M672 611 L1008 611 Q1016 611 1016 603 L1016 474", C.drf, { n: 2 });
+for (let i = 0; i < 8; i++) flow("row" + i, `M540 ${MY + i * RH + 6} L1058 ${MY + i * RH + 6}`, i ? C.drf : C.anc, { n: 1, r: 3.6, dur: 2600, delay: i * 140 });
+flow("up", `M1060 ${MY + 52} L1104 ${MY + 52} L1104 82`, C.drf, { n: 3 });
+flow("head", "M1158 80 L1298 80 L1298 200", C.drf, { n: 2 });
+flow("verify", "M1260 440 L1260 482", C.prp, { n: 1, dur: 1200 });
+flow("ret", "M1298 624 L1298 740 Q1298 748 1290 748 L118 748 Q110 748 110 740 L110 512", C.ok, { n: 4 });
+
+// ---------- views: what each paragraph lights up ----------
+const VIEWS = {
+  all: {},
+  notation: { on: ["ribbon", "block", "bvec", "Q", "K", "Kb"] },
+  inputs: { on: ["target", "ribbon", "block", "emb", "bvec"], flows: ["taps", "block"] },
+  "target-hidden": { on: ["target", "ribbon", "kvp", "stack"], flows: ["taps"] },
+  "block-input": { on: ["block", "emb", "bvec"], flows: ["block"] },
+  qkv: { on: ["bvec", "norm1", "ribbon", "kvp", "K", "Kb", "V", "Vb", "Q", "qpath", "kvpath"], flows: ["q", "ctxK"] },
+  "kv-proj": { on: ["bvec", "norm1", "ribbon", "kvp", "K", "Kb", "V", "Vb", "kvpath"], flows: ["ctxK", "ctxV", "kvb"] },
+  rope: { on: ["Q", "K", "Kb", "rope", "qpath"], flows: ["q"] },
+  bidirectional: { on: ["Q", "K", "Kb", "mx", "nomask", "mxlabel"], flows: ["row0", "row1", "row2", "row3", "row4", "row5", "row6", "row7"] },
+  "finish-layer": { on: ["mx", "oproj", "post", "res", "lout"], flows: ["up"] },
+  deeper: { on: ["stack", "ribbon", "kvp", "K", "V", "lout", "loopnote"], flows: ["taps", "ctxK"] },
+  logits: { on: ["lout", "head", "dists"], flows: ["head"] },
+  "greedy-draft": { on: ["dists", "props"] },
+  "crop-draft": { on: ["K", "V", "Kb", "Vb", "croplabel"], blink: ["Kb", "Vb"] },
+  verify: { on: ["props", "verify"], flows: ["verify"] },
+  "verify-shift": { on: ["props", "verify"], flows: ["verify"] },
+  "verify-greedy": { on: ["props", "verify"] },
+  "verify-rejection": { on: ["dists", "props", "verify"] },
+  "verify-replacement": { on: ["dists", "verify"] },
+  rollback: { on: ["verify"] },
+  "next-context": { on: ["verify", "ret", "target", "ribbon"], flows: ["ret"] },
+  training: {},
+};
+const ALWAYS = ["frame", "badges"], HIDDEN = ["croplabel"];
+let view = VIEWS.all;
+function setView(id) {
+  view = VIEWS[id] || VIEWS.all;
+  const on = view.on ? new Set([...view.on, ...ALWAYS]) : null;
+  svg.classList.toggle("focus", !!on);
+  layer.querySelectorAll("[data-k]").forEach((g) => {
+    const k = g.dataset.k;
+    g.classList.toggle("on", !on || on.has(k));
+    g.classList.toggle("off", HIDDEN.includes(k) && !(on && on.has(k)));
+    g.style.opacity = "";
+  });
+}
+function frame(now) {
+  const active = view.flows || [];
+  for (const [name, f] of Object.entries(FLOWS)) {
+    const live = active.includes(name);
+    f.dots.forEach((d, i) => {
+      if (!live) { d.setAttribute("opacity", 0); return; }
+      const k = reduce ? (i + .5) / f.n : ((now + f.delay) / f.dur + i / f.n) % 1;
+      const pt = f.p.getPointAtLength(k * f.L);
+      d.setAttribute("cx", pt.x); d.setAttribute("cy", pt.y);
+      d.setAttribute("opacity", reduce ? 1 : Math.min(1, k * 8, (1 - k) * 8));
+    });
+  }
+  for (const k of view.blink || []) {
+    const g = layer.querySelector(`[data-k="${k}"]`);
+    g.style.opacity = reduce ? .3 : String(.2 + .8 * (.5 + .5 * Math.cos(now / 520)));
+  }
+  requestAnimationFrame(frame);
+}
+setView(new URLSearchParams(location.search).get("view") || "all");
+requestAnimationFrame(frame);
+
+// the article picks the view as the reader scrolls
+addEventListener("message", (e) => {
+  if (e.source !== parent || e.data?.type !== "viz-view") return;
+  const v = Array.isArray(e.data.view) ? e.data.view[0] : e.data.view;
+  setView(v);
+});
+if (parent !== window) parent.postMessage({ type: "viz-ready" }, "*");
+else {
+  const ids = Object.keys(VIEWS);
+  addEventListener("keydown", (e) => {
+    const i = ids.indexOf(Object.keys(VIEWS).find((k) => VIEWS[k] === view));
+    if (e.key === "ArrowRight") setView(ids[Math.min(ids.length - 1, i + 1)]);
+    if (e.key === "ArrowLeft") setView(ids[Math.max(0, i - 1)]);
+  });
+}
+</script>
+</body>
+</html>

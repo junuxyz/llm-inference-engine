@@ -1,0 +1,9 @@
+https://deepwiki.com/vllm-project/speculators
+https://docs.vllm.ai/projects/speculators/en/latest/
+https://huggingface.co/collections/RedHatAI/speculator-models
+https://docs.vllm.ai/en/latest/features/speculative_decoding/speculators/#why-use-speculators
+https://github.com/vllm-project/speculators/tree/main/examples
+https://www.youtube.com/watch?v=2ISAr_JVGLs
+https://x.com/RedHat_AI/status/1991170437062304107
+https://vllm.ai/blog/tags/speculative-decoding
+https://specdecode-bench.github.io/
