@@ -14,7 +14,7 @@ Since most changes are contained in the Scheduler, Block Manager, and Model Runn
 
 ## Chunked Prefill Recap
 
-I have already explained the paper that introduced _Chunked Prefill_, so I am only going to write a TLDR on what it is before we dive into the code. For people who want to understand more about it, check my note on [Sarathi-Serve](https://github.com/junuxyz/mlsys-notes/blob/main/notes/sarathi-serve.md); the [**illustrated walkthrough**](https://github.com/junuxyz/mlsys-notes/blob/main/notes/sarathi-serve.md#stall-free-batching-w-illustrated-example) in particular will help you understand how this works.
+I have already explained the paper that introduced _Chunked Prefill_, so I am only going to write a TLDR on what it is before we dive into the code. For people who want to understand more about it, check my note on [Sarathi-Serve](https://github.com/junuxyz/mlsys-notes/blob/main/notes/sarathi-serve.md) where the [**illustrated walkthrough**](https://github.com/junuxyz/mlsys-notes/blob/main/notes/sarathi-serve.md#stall-free-batching-w-illustrated-example) in particular will help you understand how this works.
 
 **TLDR of Chunked Prefill**
 
@@ -30,7 +30,7 @@ We first prioritize the 5 tokens in their decoding stage. The token budget becom
 
 If we prioritize decode, prefill sequences get stalled and TTFT (Time-To-First-Token) increases. Also, batching only decode sequences will underutilize the GPU's compute. On the other hand, if we prioritize prefill, decode sequences get stalled and TPOT (Time-Per-Output-Token) increases. Even worse, the worst 5% case (p95) or 1% case (p99) becomes so significantly high that users experience massive stalls where token streaming stops in the middle of generation for a long time (10s–30s).
 
-The takeaway is that prioritizing either one (prefill or decode) results in suboptimal throughput or increased latency. In order to avoid this and schedule even more cleverly, we set a token budget, which softly guarantees the avoidance of significant latency (SLO constraints) while utilizing the GPU better than a decode-first approach.
+The takeaway is that prioritizing either one (prefill or decode) results in suboptimal throughput or increased latency. This is because prefill and decode have very different computational characteristics and interfere each other. In order to avoid this and schedule even more cleverly, we set a token budget, which softly guarantees the avoidance of significant latency (SLO constraints) while utilizing the GPU better than a decode-first approach.
 
 Now let's look at how this idea is implemented in nano-vllm-v1.
 
@@ -176,7 +176,9 @@ While we haven't run all the sequences in the running queue AND there is a token
 > 
 > For example, assume a token budget of 4 and the running queue `[P1, D1, P2, D2]`, where `P` is an in-progress chunked prefill and `D` is a decode sequence. If the scheduler assigns 2 tokens to `P1`, 1 to `D1`, and the remaining 1 to `P2`, the budget reaches zero (4-2-1-1) before `D2` is examined. Thus, `D2` cannot be scheduled in that step. I am pretty sure this (very niche case) doesn't become an actual problem for tail latency (e.g. p99), though.
 
-Here, _"cached token"_ refers not only to the prefix cache blocks but also to previous KV Cache tokens generated in earlier steps. So, for a prefill sequence, `num_cached_tokens` would be prefix-cached tokens, and for a decode sequence, it would be the prefill tokens of that sequence + its previous decode steps.
+Here, _"cached token"_ refers not only to the prefix cache blocks but also to previous KV Cache tokens generated in earlier steps.
+- For prefill sequence: `num_cached_tokens` would be prefix-cached tokens
+- for a decode sequence: it would be the prefill tokens of that sequence + its previous decode steps.
 
 If `enable_chunked` is True, `num_new_tokens` is capped at `min(num_new_tokens, token_budget)`, since we cannot exceed the token budget as explained above.
 
@@ -220,7 +222,7 @@ The Scheduler asks the Block Manager if it can append the `num_new_tokens` of th
 The last computed block capacity is the leftover unused memory space in the last block. The Block Manager checks how many new blocks are needed, considering the last computed block capacity (`num_new_tokens - last_computed_block_capacity + self.block_size - 1) // self.block_size`), and checks that this does not exceed the number of free blocks we have. For example, if there is only one new token to append for the sequence, the block size is 4, and only 3 slots were used before:
 
 ```
-(1 - (4-3) + 4 -1) // 4 = 3 // 4 = 0.
+(1 - (4-3) + 4 -1) // 4 = 3 // 4 = 0
 ```
 	
 If it can append the blocks, it actually appends them with `may_append`.
@@ -318,20 +320,18 @@ Now we look at the second half.
 
 This path is only taken when there are no preempted sequences, since any preemptions would mean there was not enough memory to run the sequences in the running queue (we'll talk about preemption in more detail later).
 
-All sequences in the waiting queue are waiting for their first (chunked) prefill. We first get the new tokens we can append based on the remaining token budget. Here, `num_new_computed_tokens_in_used` refers to tokens that have the same prefix and are used in the running queue, while `num_new_computed_tokens_in_free` refers to tokens that have the same prefix and have been freed but not yet overwritten. This is possible because a sequence's KV Cache is not erased when it is freed but it remains available until it is overwritten.
+All sequences in the waiting queue are waiting for their first (chunked) prefill. We first get the new tokens we can append based on the remaining token budget. Here, `num_new_computed_tokens_in_used` refers to tokens that have the same prefix and are used in the running queue, while `num_new_computed_tokens_in_free` refers to tokens that have the same prefix and have been freed but not yet overwritten. This is possible because a sequence's KV Cache is not erased when it is freed but it remains available until it is overwritten, also known as _Copy-on-Write mechanism_.
 
-![[Pasted image 20261031111005.png]]
+![KV cache block sharing](../../Pasted%20image%2020261031111005.png)
 Figure. https://vllm.ai/blog/2023-06-20-vllm
-
-Also known as Copy-on-Write mechanism
 
 Sequences that don't exceed the available KV block memory and token budget for that step are appended to the running queue and scheduled, in order.
 
 > [!NOTE]
-> We've already talked about this in KV Cache in practice section above, but I'll explain one more time: it is important to know that BlockManager only assigns/frees sequences at the granularity of a **_block_**. Everything is assigned in blocks, not individual tokens. The actual token-level mapping is done by slot mapping, which happens in the Model Runner.
+> We've already talked about this in KV Cache in practice in inside nano-vllm, but I'll explain one more time: it is important to know that BlockManager only assigns/frees sequences at the granularity of a **_block_**. Everything is assigned in blocks, not individual tokens. The actual token-level mapping is done by slot mapping, which happens in the Model Runner.
 > While some functions in BlockManager seem to return token-level values, e.g., `self.block_manager.get_token_layout(seq)`, this is done to match the convention in the Scheduler, which works at token granularity; internally, the tokens are always managed as multiples of the block size.
 
-So overall, the scheduler is quite straight forward! First try appending every sequences into the running queue. If token budget allows, we append new sequences from waiting queue and schedule them as well. Now we will look at what happens when model runner 
+So overall, the scheduler is quite straight forward! - First try appending every sequences into the running queue. If token budget allows, we append new sequences from waiting queue and schedule them as well. Now we will look at what happens when model runner
 
 ### model runner v1
 
@@ -351,7 +351,7 @@ The function doesn't really care whether a sequence is in prefill or decode. It 
 Then it packs all new tokens into one flat batch.
 
 > [!NOTE]  
-> nano-vLLM-v1 uses `flash_attn_varlen_func` which is FlashAttention's variable-length attention function to process prefill and decode sequences in the same batch.
+> nano-vllm-v1 uses `flash_attn_varlen_func` which is FlashAttention's variable-length attention function to process prefill and decode sequences in the same batch.
 > Ultimately what the Model Runner in inference engine does is: pack new token together while building the metadata for the kernel.
 
 **Full code**
@@ -442,7 +442,7 @@ For example, `seqlen_q` for decoding tokens will be 1, while `seqlen_k` is the l
 
 **What is the result of the function?**
 
-It stores eight metadata fields in the global batch `Context` (also check the `Context` section in my [previous note](../inference-engine/inside-nano-vllm.md)):
+It stores eight metadata fields in the global batch `Context` (also check the `Context` section in my [previous note](inside-nano-vllm.md)):
 
 - `cu_seqlens_q`: cumulative sequence length of query tokens
 - `cu_seqlens_k`: cumulative sequence length of key/value tokens

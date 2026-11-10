@@ -2,17 +2,17 @@
 
 In this note, we will dissect nano-vLLM at the code level to understand how a modern LLM inference engine is constructed from the ground up. While its architecture (V0) has since been deprecated in favor of more advanced designs (V1+ in the original vLLM), core principles such as efficient memory management using PagedAttention, dynamic batching, KV caching, and scheduling remain foundational and largely unchanged across today's high-performance engines.
 
-I specifically chose this repository because of its minimal, hackable design. With roughly ~1,200 lines of clean Python code (plus a little bit of Triton kernels), it strips away the boilerplate and production complexity of the full vLLM. By the end of this walkthrough, you’ll have a clearer mental model of how inference engines work.
+I specifically chose this repository because of its minimal, hackable design. With roughly ~1,200 lines of clean Python code (plus a little bit of [Triton](https://junupark.xyz/triton-notes/) kernels), it strips away the boilerplate and production complexity of the full vLLM. By the end of this walkthrough, you’ll have a clearer mental model of how inference engines work.
 
 ## What is nano-vllm?
 
 <p align="center">
-  <img src="/assets/notes/inside-nano-vllm/inside-nano-vllm-1.png" width="400" />
+  <img src="../../assets/notes/inside-nano-vllm/inside-nano-vllm-1.png" width="400" />
   <br />
   <sub>Figure 1. nano-vLLM is a minimal implementation of a vLLM-style inference engine.</sub>
 </p>
 
-nano-vLLM is a lightweight vLLM implementation built from scratch<sup><a href="#reference-1">[1]</a></sup>, which focuses on offline inference and is based on the earlier V0 architecture. Despite its small size, it delivers competitive performance (check the repository for specifics) thanks to aggressive use of prefix caching, Tensor Parallelism, torch.compile, and CUDA Graphs.
+nano-vLLM is a lightweight vLLM implementation built from scratch<sup><a href="#reference-1">[1]</a></sup>, which focuses on offline inference and is based on the earlier V0 architecture. Despite its small size, it delivers competitive performance (check the [repository](https://github.com/GeeeekExplorer/nano-vllm) for specifics) thanks to aggressive use of prefix caching, Tensor Parallelism, torch.compile, and CUDA Graphs.
 
 This note is divided into two parts. First, we will go over how a modern LLM Inference Engine works at a high level based on the life cycle of a sequence and core abstractions worth noting. The second part walks through the actual codebase for a more fine-grained understanding.
 
@@ -20,7 +20,14 @@ This note is divided into two parts. First, we will go over how a modern LLM Inf
 
 ## Engine Overview
 
-What is an LLM Inference Engine? The sole goal of an engine is to run LLM inference with high performance, where performance usually ends up being 1. lower cost per token 2. lower token latency. (See more on my previous post<sup><a href="#reference-2">[2]</a></sup>) Simply put, an LLM Inference Engine maximizes the performance of serving tokens to users.
+First off, what is the goal of LLM Inference Engine?
+
+The two main goals of an engine is to run LLM inference with high performance, where performance usually ends up being
+1. lower cost per token
+2. lower token latency.
+(See more on my previous post<sup><a href="#reference-2">[2]</a></sup>)
+
+Simply put, an LLM Inference Engine maximizes the performance of serving tokens to users, while meeting the latency goals. In other words, this is also explained as achieving _high throughput, low latency_.
 
 The engine largely has the following components with separate interests:
 - **Orchestrator**: Takes the user's prompts, uses the subcomponents to process the prompts, and outputs the end result.
@@ -62,11 +69,11 @@ where each refers to:
 
 ### [Sequence](https://github.com/GeeeekExplorer/nano-vllm/blob/main/nanovllm/engine/sequence.py)
 
-**Sequence** is the fundamental class used in nano-vLLM, which defines the states each request should have. Since the state of a request changes throughout the engine's process, we need to keep track of and update each request's state. This includes token IDs, status, KV block tables, etc.
+**Sequence** is the fundamental class used in nano-vllm, which defines the states each request should have. Since the state of a request changes throughout the engine's process, we need to keep track of and update each request's state. This includes token IDs, status, KV block tables, etc.
 
 > [!NOTE]
 > **request vs sequence**
-> In nano-vLLM, a _request_ can be understood as a single sequence for simplicity. However, in real-world engines, a request can correspond to multiple sequences (1:N relationship) due to advanced mechanisms like beam search or speculative decoding (multiple possible branches as sequences).
+> In nano-vllm, a _request_ can be understood as a single sequence for simplicity. However, in real-world engines, a request can correspond to multiple sequences (1:N relationship) due to advanced mechanisms like beam search or speculative decoding (multiple possible branches as sequences).
 
 ```python
 class SequenceStatus(Enum):
@@ -98,7 +105,7 @@ Some attributes worth noting:
 - `num_tokens`: number of processed tokens including the input tokens.
 - `num_prompt_tokens`: only the input tokens.
 - `num_cached_tokens`: Tokens that are reused using prefix cache.
-- `block_table`: maps the logical KV cache to the physical KV cache memory index.
+- `block_table`: maps the logical KV cache to the physical KV cache memory index. The KV Block Manager doesn't need to be aware of which block is being used in the request, since each request's block table is bookkeeping all that information.
 
 ### [Scheduler's waiting and running queue](https://github.com/GeeeekExplorer/nano-vllm/blob/main/nanovllm/engine/scheduler.py#L15-L16)
 
@@ -142,7 +149,9 @@ It is helpful to know the abstractions (fields) used in Context in order to unde
 
 KV cache is easy to understand in the abstract, but its implementation involves several related concepts. So let's make them more concrete in this section!
 
-The KV cache stores the key and value vectors computed for previous tokens so we can reuse them in later decoding steps. For each KV head in each request, the cached keys and values form two matrices, each with shape $T_{\text{past}} \times d_{\text{head}}$, where $T_{\text{past}}$ is the number of past tokens cached and $d_{\text{head}}$ is the head dimension.
+What is KV Cache?
+
+KV Cache is the key and value vectors already computed for previous tokens that we store in memory so we can reuse them in later decoding steps. For each KV head in each request, the cached keys and values form two matrices, each with shape $T_{\text{past}} \times d_{\text{head}}$, where $T_{\text{past}}$ is the number of past tokens cached and $d_{\text{head}}$ is the head dimension.
 
 > [!NOTE]
 > **Additional Resources for KV Cache**
@@ -192,9 +201,9 @@ These logical blocks describe how many blocks are needed for the sequence and ar
 
 **Step 4. map logical blocks to physical blocks using per-Sequence Block Table**
 
-Now we check if the inference engine can handle this request. Scheduler asks for Block Manager if there are enough free capacity (physical blocks) to allocate KV cache for the Sequence's logical blocks.
+Now we check if the inference engine can actually handle this request. Scheduler asks for Block Manager if there are enough free capacity (physical blocks) to allocate KV cache for the Sequence's logical blocks.
 
-For example, if no physical blocks are used yet (`[0,1,2,...24]` free blocks), it will assign physical block `0` to logical block `0`, and physical block `1` to logical block `1`.
+For example, if no physical blocks are used yet (`[0,1,2,...24]` in free blocks list), it will assign physical block `0` to logical block `0`, and physical block `1` to logical block `1`.
 
 ```
 seq.block_table = [0, 1]
@@ -253,7 +262,7 @@ After this, the sequence's prompt KV cache is finally stored in physical KV bloc
 
 Until step 6, we were looking at how KV cache blocks are created, mapped, and KV cache was actually stored. Then what changes during decode?
 
-Each decoding step takes only the last generated token as input, since we're leveraging KV cache. Attention uses `block_tables` to locate the cached keys and values of earlier tokens, while `slot_mapping` specifies where to store the keys and values computed for the current input token.
+Each decoding step takes only the last generated token as input, since we're leveraging KV cache. Attention uses each request's `block_table` to locate the cached keys and values of earlier tokens, while `slot_mapping` specifies where to store the keys and values computed for the current input token.
 
 For example, after prefill is done for sequence of length 7, during decode it only sends the last token as input:
 
@@ -262,7 +271,7 @@ input_ids = [7]
 positions = [6]
 ```
 
-But attention still needs to attend over the full context:
+But in attention, current token still needs to attend over the full context:
 
 ```
 tokens 0, 1, 2, 3, 4, 5, 6
@@ -416,7 +425,7 @@ def __init__(self, model, **kwargs):
 
 **2. Setup multiprocessing configuration for TP**
 
-In nano-vLLM, only TP(Tensor Parallelism) is implemented. It is one of the most widely used parallelism methods in LLM Inference. This allows efficient inference using multiple GPUs.
+In nano-vllm, only TP(Tensor Parallelism) is implemented. It is one of the most widely used parallelism methods in LLM Inference. This allows efficient inference using multiple GPUs.
 
 ```python
 self.ps = []
@@ -448,7 +457,7 @@ For rank 0, we create a Model Runner in the main process, passing the `events` c
 self.tokenizer = AutoTokenizer.from_pretrained(config.model, use_fast=True)
 ```
 
-Notice that tokenization lives in the main process, not in the workers. Workers only deal with tensors (input: token ids, output: logits). The tokenizer's job is to encode the input prompt into token ids before the model sees it, and to decode the generated token ids back to text afterward. While it is possible to create our own tokenizer (e.g. Rust BPE tokenizer in [nanochat](https://github.com/karpathy/nanochat/blob/master/nanochat/tokenizer.py)), if the model is in HuggingFace, we can use HuggingFace's AutoTokenizer API to load the vocabulary set for the target model.
+Notice that tokenization lives in the main process, not in the workers. Workers only deal with tensors (input: token ids, output: logits). The tokenizer's job is to tokenize the input prompt into token ids before the model sees it, and to detokenize the generated token ids back to text afterward. While it is possible to create our own tokenizer (e.g. Rust BPE tokenizer in [nanochat](https://github.com/karpathy/nanochat/blob/master/nanochat/tokenizer.py)), if the model is in HuggingFace, we can use HuggingFace's AutoTokenizer API to load the vocabulary set for the target model.
 
 **5. create Scheduler**
 
@@ -575,7 +584,7 @@ class Scheduler:
 ```
 
 As seen in the attribute field, Scheduler maintains two queues: `waiting` and `running`. When a sequence is added, it is always initialized in `waiting`:
-****
+
 ```python
 def add(self, seq: Sequence):
     self.waiting.append(seq)
@@ -584,6 +593,7 @@ def add(self, seq: Sequence):
 ### `schedule`
 
 The `schedule` function decides what is moved to (or sometimes preempted from) the running queue.
+
 As mentioned above, the schedule function handles prefill first for all sequences and then decode.
 
 **Prefill scheduling**
@@ -608,12 +618,12 @@ if scheduled_seqs:
     return scheduled_seqs, True
 ```
 
-nano-vLLM supports an FCFS(First Comes First Serve) queue, so it pulls sequences from the waiting queue in arrival order.
+nano-vllm supports an FCFS(First Comes First Serve) queue, so it pulls sequences from the waiting queue in arrival order.
 
-Scheduler checks if it can allocate KV cache blocks, which is mainly bounded by
-- `max_num_seqs`: how many sequences can be scheduled in one batch.
-- `max_num_batched_tokens`: how many tokens can be processed in one batch. If this is too big, throughput will be better but latency will increase.
-- `block_manager.can_allocate()`: Block manager handles the actual KV cache memory blocks. If there are no blocks left to give (out of memory), we cannot schedule more for this batch. This is explained below.
+Scheduler checks if it can allocate KV cache blocks to a request, which is mainly bounded by three things:
+1. `max_num_seqs`: how many sequences can be scheduled in one batch.
+2. `max_num_batched_tokens`: how many tokens can be processed in one batch. If this is too big, throughput will be better but latency will increase.
+3. `block_manager.can_allocate()`: Block manager handles the actual KV cache memory blocks. If there are no blocks left to give (out of memory), we cannot schedule more for this batch. This is explained below.
 
 > [!NOTE]
 > **Why do we cap both `max_num_seqs` and `max_num_batched_tokens`?**
@@ -658,9 +668,13 @@ Back to our example:
 [5, 6, 7]    = "for Seoul."
 ```
 
-For each block of the Sequence, we compute the hash of the entire block. `compute_hash` creates a hash based on the block if it's the first block of the sequence; otherwise, it internally hashes the previous prefix cache with the current block tokens. 
+**Prefix Caching**
+
+For each block of the Sequence, we compute the hash of the entire block. `compute_hash` creates a hash based on the block if it's the first block of the sequence. Otherwise, it internally **hashes the previous prefix cache** with the current block tokens. So all the subsequent KV blocks' hashes are dependent to its previous context.
 
 If the hashed block is not in the hashed block list(`hash_to_block_id`), it means there is no KV cache stored for that block (and future blocks of that sequence), so we break the loop. If a KV cache is found, we increase the `num_cached_blocks` and decrease the `num_new_blocks` (new blocks to allocate).
+
+What if prefix cache matches in multiple blocks? Since this is a loop, we run again and increase `num_cached_blocks` and decrease the `num_new_blocks` until there is no matching block in the hashed block list.
 
 If the number of new blocks needed is more than the free blocks that can be allocated, we cannot allocate memory for that Sequence and thus return `-1` as False. If we can, we return the number of cached blocks that can be reused.
 
@@ -700,7 +714,7 @@ and we are going to process `seq_a = [1, 2, 3, 4, 5, 6, 7]` (`"Write a travel pl
 As we reuse the cached blocks that share the same prefix, the physical block's reference count increases. Newly generated blocks are only used for the current sequence, so its reference is set to 1. A visual explanation from Inside vLLM post is also helpful:
 
 <p align="center">
-  <img src="/assets/notes/inside-nano-vllm/inside-nano-vllm-2.png" width="540" />
+  <img src="../../assets/notes/inside-nano-vllm/inside-nano-vllm-2.png" width="540" />
   <br />
   <sub>Figure 2. Prefix cache blocks can be shared across sequences with reference counting.<sup><a href="#reference-8">[8]</a></sup></sub>
 </p>
@@ -756,7 +770,7 @@ Unlike prefill, decode generates one token at each forward pass, so it only chec
 > **Why do we need to preempt(evict)?**
 > 
 > Why can't we just push sequences to running queue that has no possibility of eviction?
-> This is actually the approach done in previous inference engines such as Orca, where we preallocate KV cache assuming maximum token length. While this approach lets us avoid considering eviction, this makes the batch size much smaller because some requests are short.
+> This is actually the approach done in previous inference engines such as [Orca](https://www.usenix.org/conference/osdi22/presentation/yu), where we preallocate KV cache assuming maximum token length. While this approach lets us avoid considering eviction, this makes the batch size much smaller because most requests don't use maximum token lengths.
 >
 > The reason why eviction happens is that when we first allocated blocks to the input prompt, it didn't exceed the total KV cache blocks in Block Manager. However, as the sequences increase during the decode phase, each sequence requires more KV blocks, and in some cases it exceeds the total KV cache blocks that can be given. This is the case where we evict.
 >
@@ -780,7 +794,7 @@ def postprocess(self, seqs: list[Sequence], token_ids: list[int]) -> list[bool]:
 
 `ModelRunner` is the second part in the `step()` function from LLMEngine, where it is in charge of actually running the forward pass based on whatever the scheduler scheduled.
 
-Step 3 is probably the densest part of the codebase since it does distributed process management, model initialization, physical KV cache memory handling, input preparation, FlashAttention, and CUDA graph optimization. Since our primary goal is to understand the engine, we will not go deep into model and kernel-level details.
+Step 3 is probably the densest(?) part of the codebase since it does distributed process management, model initialization, physical KV cache memory handling, input preparation, FlashAttention, and CUDA graph optimization. Since our primary goal is to understand the engine, we will not go deep into model and kernel-level details.
 
 We will see 
 1. how model runner (and the distributed environment) is initialized.
@@ -1174,7 +1188,6 @@ if context.is_prefill:
 									softmax_scale=self.scale, causal=True)
 ```
 
-
 ### Eager Mode vs CUDA Graph Capture
 
 While prefill always uses `self.model.compute_logits(self.model(input_ids, positions))` for forward pass, we may sometimes use what is called CUDA Graph Capture mode.
@@ -1184,7 +1197,7 @@ Before we look into the codebase, what is eager mode and CUDA graph capture?
 **Eager mode** means PyTorch executes operations immediately, one by one, as normal Python code runs. So `self.model.compute_logits(self.model(input_ids, positions))` will launch: embedding kernel, attention kernels, linear kernels, norm kernels, MLP kernels, LM head kernel, etc. in a dynamic manner, for every forward pass. While this is flexible, it creates overhead from calling Python/PyTorch to launch kernels every time. 
 
 <p align="center">
-  <img src="/assets/notes/inside-nano-vllm/inside-nano-vllm-3.png" width="300" />
+  <img src="../../assets/notes/inside-nano-vllm/inside-nano-vllm-3.png" width="300" />
   <br />
   <sub>Figure 3. CUDA Graph capture records a stable sequence of GPU operations for replay.</sub>
 </p>
