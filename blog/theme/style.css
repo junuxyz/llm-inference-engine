@@ -175,8 +175,6 @@ hr{border:0;height:1px;background:var(--faint);margin:56px 0 28px}
 .post_navi .post_navi-arrow{display:none}
 .post_navi-label{opacity:1;color:var(--muted);font-size:13px;margin-bottom:4px}
 
-/* Wide tables get a little more room than the prose on wide screens */
-@media(min-width:900px){.post-content .table-scroll{margin-left:-48px;margin-right:-48px}}
 @media(max-width:600px){.profile-container{text-align:left!important;align-items:flex-start!important}}
 
 ::selection{background:var(--selection);color:var(--ink)}
@@ -265,3 +263,13 @@ hr{background:var(--faint);margin:80px 0 24px}
 .site-header .site-nav{margin-left:auto;margin-right:0}
 .site-github,.site-github:visited{position:static;width:auto;height:auto;color:var(--muted)}
 .site-github:hover{color:var(--ink)}
+
+/* Tables: same width as the text, compact rows, a soft tinted header row with small muted labels */
+.post-content table{line-height:1.5;font-size:15px}
+.post-content table :is(th,td){padding:10px 16px}
+.post-content table th{background:var(--tint);border-bottom:0;color:var(--muted);font-size:13px;font-weight:600;letter-spacing:.01em;padding-top:9px;padding-bottom:9px}
+.post-content table th:first-child{border-radius:8px 0 0 8px}
+.post-content table th:last-child{border-radius:0 8px 8px 0}
+.post-content table td{border-bottom:1px solid var(--faint);color:var(--text)}
+.post-content table tr:last-child td{border-bottom:0}
+.post-content table td:first-child{color:var(--ink)}
