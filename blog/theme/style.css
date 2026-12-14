@@ -301,3 +301,8 @@ hr{background:var(--faint);margin:80px 0 24px}
 .post-toc>li{margin:0 0 1px!important}
 .post-toc a,.post-toc a:visited{display:block;padding:4px 10px;border-radius:8px;transition:background .15s,color .15s}
 .post-toc a:hover{background:var(--tint);color:var(--ink)}
+
+/* Home intro: both lines the same size; the first stays dark, the second gray */
+.home-intro p,.home-intro p:first-child{font-size:17px;line-height:1.6;font-weight:400;letter-spacing:-.005em;margin:0}
+.home-intro p:first-child{color:var(--ink)}
+@media(max-width:600px){.home-intro p,.home-intro p:first-child{font-size:17px}}
