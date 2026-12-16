@@ -49,7 +49,7 @@ a:focus-visible,summary:focus-visible{outline:2px solid #2a7ae2;outline-offset:3
 .post-content .code-copy:focus-visible{outline:2px solid #2a7ae2;outline-offset:1px}
 .post-content .code-copy .icon-check,.post-content .code-copy.copied .icon-copy{display:none}
 .post-content .code-copy.copied .icon-check{display:block}.post-content .code-copy.copied{color:#1a7f37}
-.post-content .code-source{flex:1;min-width:0;margin-left:10px;font-size:12px;line-height:1.4;color:#57606a;overflow-wrap:anywhere}
+.post-content .code-source{flex:1;min-width:0;margin-left:10px;font-size:14px;line-height:1.4;color:#57606a;overflow-wrap:anywhere}
 .post-content .code-source code{font-size:inherit!important;color:inherit!important;background:none!important;border:0!important;padding:0!important}
 .post-content .code-source a{color:#0969da}.post-content .code-source a:hover code{text-decoration:underline}
 
@@ -117,9 +117,10 @@ h1,h2,h3,h4{font-family:var(--display),var(--kr),sans-serif;color:var(--ink);tex
 .post-title{font-size:clamp(30px,4.6vw,38px)!important;line-height:1.12!important;letter-spacing:-.025em!important;font-weight:700;margin-bottom:0}
 .post-header{margin-bottom:40px}
 .post .e-content{font-size:20px}
-.post .e-content :is(pre,code){font-size:inherit!important}
+.post .e-content pre{font-size:16px!important}
+.post .e-content code{font-size:inherit!important}
 .post .e-content :is(
-  .code-source,.note-callout,.note-label,.note-title,blockquote,
+  .note-callout,.note-label,.note-title,blockquote,
   table,th,.post-toc,.post-toc>.toc-level-3,figcaption,p[align="center"]>sub,.katex
 ){font-size:inherit}
 .post-content h2{font-size:28px;line-height:1.25;letter-spacing:-.015em;font-weight:650;margin:2.4em 0 .6em}
