@@ -118,10 +118,11 @@ h1,h2,h3,h4{font-family:var(--display),var(--kr),sans-serif;color:var(--ink);tex
 .post-header{margin-bottom:40px}
 .post .e-content{font-size:20px}
 .post .e-content pre{font-size:16px!important}
-.post .e-content code{font-size:inherit!important}
+.post .e-content pre code{font-size:inherit!important}
+.post .e-content :not(pre)>code{font-size:.85em!important}
 .post .e-content :is(
   .note-callout,.note-label,.note-title,blockquote,
-  table,th,.post-toc,.post-toc>.toc-level-3,figcaption,p[align="center"]>sub,.katex
+  table,th,.katex
 ){font-size:inherit}
 .post-content h2{font-size:28px;line-height:1.25;letter-spacing:-.015em;font-weight:650;margin:2.4em 0 .6em}
 .post-content h3{font-size:22px;line-height:1.3;letter-spacing:-.01em;font-weight:620;margin:2em 0 .5em}
@@ -287,7 +288,7 @@ hr{background:var(--faint);margin:80px 0 24px}
 /* Figure captions sit right under the image: the <br> between them left an empty line */
 .post-content p[align="center"]>br{display:none}
 .post-content p[align="center"]>sub{display:block;margin-top:10px;font-size:14px;line-height:1.5;color:var(--muted)}
-.post-content figcaption{margin-top:10px}
+.post-content figcaption{margin-top:10px;font-size:14px;line-height:1.5;color:var(--muted)}
 
 /* Home: the first intro line as a heading, then one row per post (title, pastel topic chip, date). No lines; rows get a soft wash on hover. */
 .home-intro{margin:8px 0 56px}
@@ -301,11 +302,15 @@ hr{background:var(--faint);margin:80px 0 24px}
 .home-post time{font-size:14px;color:var(--muted);text-align:right;white-space:nowrap}
 @media(max-width:600px){.home-intro p:first-child{font-size:23px}.home-post,.home-post:visited{grid-template-columns:minmax(0,1fr) auto}.home-post .chip,.home-post>span:empty{display:none}}
 
-/* Contents: each entry gets the same soft wash as the home rows on hover. The list is pulled out by its padding so the text still lines up with the prose. */
-.post-content .post-toc{margin-left:-10px;margin-right:-10px}
-.post-toc>li{margin:0 0 1px!important}
-.post-toc a,.post-toc a:visited{display:block;padding:4px 10px;border-radius:8px;transition:background .15s,color .15s}
-.post-toc a:hover{background:var(--tint);color:var(--ink)}
+/* Contents: visually distinct from body prose — smaller scale, subtle rail, monospace index, purple link color, soft hover wash. */
+.post-content #table-of-contents{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;line-height:1.3;color:var(--muted);margin:0 0 12px}
+.post-content .post-toc{counter-reset:toc;margin:0 0 48px;padding:2px 0 2px 14px;border-left:2px solid var(--faint);font-size:16px;line-height:1.45}
+.post-toc>li{margin:0 0 2px!important}
+.post-toc>.toc-level-1{counter-increment:toc}
+.post-toc a,.post-toc a:visited,.post-toc>.toc-level-1>a{display:flex;align-items:baseline;gap:12px;padding:5px 10px;margin-left:-10px;border-radius:8px;color:var(--link);font-weight:450;text-decoration:none;transition:background .15s,color .15s}
+.post-toc>.toc-level-1>a::before{content:counter(toc,decimal-leading-zero);flex:none;font-family:var(--mono);font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;transition:color .15s}
+.post-toc a:hover,.post-toc>.toc-level-1>a:hover{background:var(--tint);color:var(--ink);text-decoration:none}
+.post-toc>.toc-level-1>a:hover::before{color:var(--link)}
 
 /* Home intro: both lines the same size; the first stays dark, the second gray */
 .home-intro p,.home-intro p:first-child{font-size:17px;line-height:1.6;font-weight:400;letter-spacing:-.005em;margin:0}
