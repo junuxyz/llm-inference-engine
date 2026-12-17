@@ -97,7 +97,7 @@ html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-r
 body{font-family:var(--font),var(--kr),system-ui,sans-serif;font-size:var(--size);line-height:var(--leading);color:var(--ink);background:var(--bg);font-feature-settings:normal}
 body,h1,h2,h3,h4,h5,h6{font-weight:400}
 .wrapper{max-width:var(--measure)!important;padding-left:24px!important;padding-right:24px!important}
-.page-content>.wrapper:has(>.post.h-entry){--measure:720px}
+body:has(.post.h-entry){--measure:720px}
 @media(max-width:600px){.wrapper{padding-left:18px!important;padding-right:18px!important}}
 
 /* Header and nav */
