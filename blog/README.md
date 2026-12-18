@@ -6,14 +6,15 @@ The name, author, and content are yours. Categories replace publication dates be
 
 ## Run locally
 
-Requires Node.js 20 or newer.
+Run this from the repository root or `blog/` with Node.js 22.12 or newer.
 
 ```sh
-npm --prefix blog ci
-npm --prefix blog run dev
+npm run dev
 ```
 
-Open http://127.0.0.1:4321. After editing a note or theme file, run `npm --prefix blog run build` in another terminal and refresh the browser. Stop the server with Ctrl+C. Use `PORT=4322 npm --prefix blog run dev` to choose another port.
+Open the address printed in the terminal. It starts at http://127.0.0.1:4321 and tries the next port if needed. Use `PORT=4500 npm run dev` to choose a port. Stop with Ctrl+C.
+
+The first run installs dependencies. The server renders pages on demand and keeps them in memory. Saving a post reloads the open article. Editing `blog/theme/style.css` updates styles in place. Restart the server after changing the build or server code.
 
 ## Choose articles
 
@@ -34,7 +35,8 @@ Links to included notes become blog links. Other local document links point to t
 ## Build for hosting
 
 ```sh
-npm --prefix blog run build
+npm --prefix blog ci
+npm run build
 ```
 
 Publish `blog/dist/` to a static host. Relative links support both a domain root and a repository subpath such as `/mlsys-notes/`. The output includes `.nojekyll` for GitHub Pages. Dependencies and generated output are ignored by Git.

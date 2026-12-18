@@ -1,0 +1,8 @@
+{
+  "name": "mlsys-notes",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix blog run dev",
+    "build": "npm --prefix blog run build"
+  }
+}
